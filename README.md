@@ -504,3 +504,194 @@ obecnej implementacji projektu.
 - [AWS IAM](https://aws.amazon.com/iam/)
 - [Dokumentacja harmonogramów AWS](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html)
 - [CloudFront Origin Access Control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
+
+
+
+## Odpowiednik rozwiązania w Microsoft Azure
+
+Kolejną alternatywą dla rozwiązania opartego
+na platformie GitHub jest wykorzystanie usług
+Microsoft Azure.
+
+Podobnie jak w przypadku AWS proponowana
+architektura opiera się na modelu serverless,
+umożliwiającym realizację potoku danych bez
+konieczności utrzymywania własnego serwera.
+
+### Wykorzystywane usługi
+
+| Usługa Azure | Zastosowanie w projekcie |
+|---|---|
+| Timer Trigger | Uruchamianie funkcji według harmonogramu. |
+| Azure Functions | Pobieranie, walidacja i przetwarzanie kursów oraz generowanie HTML. |
+| Azure Blob Storage | Przechowywanie plików CSV, HTML i wykresów. |
+| Azure Storage Static Website | Publikowanie statycznej strony internetowej. |
+| Azure Monitor i Application Insights | Monitorowanie działania systemu oraz analiza logów. |
+| Microsoft Entra ID i Azure RBAC | Zarządzanie tożsamością oraz uprawnieniami. |
+
+### Schemat architektury Azure
+
+```mermaid
+flowchart TD
+    A["Timer Trigger"]
+    B["Azure Functions - Python"]
+    C["NBP REST API"]
+    D[("Azure Blob Storage - CSV")]
+    E["Generowanie HTML i wykresów"]
+    F[("Blob Storage - kontener $web")]
+    G["Static Website Hosting"]
+    H["Użytkownik"]
+    I["Azure Monitor / Application Insights"]
+    J["Microsoft Entra ID / RBAC"]
+
+    A --> B
+    B <-->|HTTP / JSON| C
+    B <-->|Odczyt i zapis| D
+    B --> E
+    E --> F
+    F --> G
+    G --> H
+    B --> I
+    J -.->|Uprawnienia| B
+```
+
+### Automatyzacja procesu
+
+Azure Functions umożliwia automatyczne uruchamianie
+funkcji za pomocą mechanizmu Timer Trigger.
+
+Harmonogram definiowany jest przy użyciu wyrażenia
+NCRONTAB, które w odróżnieniu od standardowego CRON
+może zawierać dodatkowe pole określające sekundy.
+
+Odpowiednikiem harmonogramu zastosowanego
+w GitHub Actions jest następujące wyrażenie:
+
+```
+0 20 12 * * MON-FRI
+```
+
+Poszczególne pola oznaczają:
+
+- 0 – sekunda,
+- 20 – minuta,
+- 12 – godzina,
+- * – dowolny dzień miesiąca,
+- * – dowolny miesiąc,
+- MON-FRI – od poniedziałku do piątku.
+
+Przy zastosowaniu domyślnej strefy czasowej UTC
+funkcja będzie uruchamiana o godzinie 12:20 UTC
+od poniedziałku do piątku.
+
+### Przetwarzanie danych
+
+Azure Functions wykonywałoby kod Python
+odpowiedzialny za pobieranie oraz przetwarzanie
+kursów EUR, USD i GBP z API NBP.
+
+Istniejąca logika walidacji, transformacji
+oraz kontroli duplikatów mogłaby zostać
+wykorzystana po odpowiednim dostosowaniu kodu.
+
+Proponowanym planem hostingowym jest Flex Consumption
+z wykonywaniem funkcji na żądanie, bez dodatkowych
+instancji typu Always Ready.
+
+Rozwiązanie to pozwala ograniczyć zużycie zasobów
+w okresach, gdy potok danych nie jest uruchamiany.
+
+### Przechowywanie danych
+
+Azure Blob Storage pełniłby funkcję magazynu
+obiektowego przeznaczonego do przechowywania
+danych historycznych.
+
+Pliki CSV byłyby przechowywane w prywatnym
+kontenerze magazynu.
+
+Funkcja Azure pobierałaby istniejące pliki,
+aktualizowała ich zawartość z zachowaniem
+idempotentności i zapisywała je ponownie.
+
+Do komunikacji z magazynem danych można
+wykorzystać bibliotekę `azure-storage-blob`.
+
+Azure Functions wymaga również konta Azure Storage
+do obsługi wewnętrznych mechanizmów działania
+środowiska wykonawczego. Zużycie tego magazynu
+należy uwzględnić w kosztorysie.
+
+### Publikacja strony internetowej
+
+Azure Storage umożliwia hostowanie statycznych
+stron internetowych bez konieczności uruchamiania
+dedykowanego serwera WWW.
+
+Po aktywowaniu funkcji Static Website Hosting
+tworzony jest specjalny kontener `$web`.
+
+Funkcja Azure zapisywałaby w tym kontenerze
+wygenerowaną stronę HTML oraz pliki wykresów.
+
+Strona byłaby dostępna publicznie przez HTTPS
+pod adresem udostępnianym przez Azure Storage.
+
+Surowe dane historyczne oraz zasoby wewnętrzne
+funkcji pozostawałyby w prywatnych kontenerach.
+
+### Monitorowanie i bezpieczeństwo
+
+Azure Monitor oraz Application Insights
+umożliwiałyby monitorowanie działania funkcji,
+analizowanie błędów oraz czasu wykonywania
+poszczególnych operacji.
+
+Mechanizm Managed Identity pozwalałby funkcji
+uwierzytelniać się w usługach Azure bez konieczności
+przechowywania kluczy dostępu bezpośrednio w kodzie.
+
+Azure RBAC (Role-Based Access Control) umożliwiałby
+przydzielanie uprawnień zgodnie z zasadą
+minimalnego dostępu do zasobów.
+
+### Zalety rozwiązania Azure
+
+- Brak konieczności utrzymywania własnego serwera.
+- Automatyczne skalowanie zasobów.
+- Rozliczanie funkcji na podstawie zużycia.
+- Wbudowany mechanizm harmonogramowania.
+- Możliwość hostowania strony statycznej
+  bezpośrednio w magazynie danych.
+- Rozbudowane mechanizmy monitorowania
+  oraz zarządzania uprawnieniami.
+
+### Wady rozwiązania Azure
+
+- Większa złożoność konfiguracji niż w GitHub.
+- Konieczność posiadania konta Azure.
+- Konieczność dostosowania istniejącego kodu.
+- Możliwość naliczenia dodatkowych opłat
+  za przechowywanie danych, operacje i logi.
+
+Ze względu na niewielką ilość przetwarzanych danych
+oraz niską częstotliwość uruchamiania potoku
+rozwiązanie powinno charakteryzować się niskimi
+kosztami utrzymania.
+
+Architektura Microsoft Azure stanowi teoretyczną
+alternatywę dla rozwiązania opartego na GitHub.
+Nie jest wdrażana w ramach obecnej implementacji
+projektu.
+
+### Źródła Azure
+
+- [Azure Functions](https://learn.microsoft.com/azure/azure-functions/)
+- [Timer Trigger](https://learn.microsoft.com/azure/azure-functions/functions-bindings-timer)
+- [Flex Consumption](https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan)
+- [Azure Blob Storage](https://learn.microsoft.com/azure/storage/blobs/)
+- [Static Website Hosting](https://learn.microsoft.com/azure/storage/blobs/storage-blob-static-website)
+- [Azure Monitor](https://learn.microsoft.com/azure/azure-monitor/)
+- [Managed Identity](https://learn.microsoft.com/azure/azure-functions/manage-connections)
+- [Azure RBAC](https://learn.microsoft.com/azure/role-based-access-control/overview)
+```
