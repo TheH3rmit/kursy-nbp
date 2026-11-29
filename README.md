@@ -66,3 +66,103 @@ flowchart TD
     F --> G
     G --> H
 ```
+
+## Dokumentacja potoku danych (ETL)
+
+Potok danych w projekcie opiera się na modelu ETL
+(Extract, Transform, Load), który obejmuje pobieranie,
+przetwarzanie oraz zapisywanie danych. Za realizację
+tego procesu odpowiada skrypt `skrypty/fetch_rates.py`
+napisany w języku Python.
+
+### Extract – pobieranie danych
+
+Źródłem danych jest publiczne API Narodowego Banku
+Polskiego (NBP). Skrypt wysyła żądanie HTTP GET
+do adresu:
+
+https://api.nbp.pl/api/exchangerates/tables/A/?format=json
+
+API zwraca tabelę średnich kursów walut w formacie JSON.
+Projekt wykorzystuje dane dotyczące trzech walut:
+
+- EUR – euro,
+- USD – dolar amerykański,
+- GBP – funt brytyjski.
+
+Do komunikacji z API wykorzystywana jest standardowa
+biblioteka `urllib`, dzięki czemu nie jest konieczne
+instalowanie dodatkowych zależności.
+
+### Transform – przetwarzanie danych
+
+Po pobraniu danych skrypt wykonuje następujące operacje:
+
+- Odczyt daty obowiązywania tabeli kursowej.
+- Sprawdzenie poprawności formatu daty.
+- Wyodrębnienie kursów EUR, USD i GBP.
+- Sprawdzenie dostępności wymaganych walut.
+- Walidację wartości kursów – muszą być skończonymi
+  liczbami większymi od zera.
+- Formatowanie kursów do czterech miejsc po przecinku.
+- Sortowanie rekordów według daty.
+
+Walidacja ogranicza ryzyko zapisania niepoprawnych
+danych w plikach historycznych.
+
+### Load – zapisywanie danych
+
+Przetworzone dane są zapisywane w osobnych plikach CSV
+znajdujących się w katalogu `dane/`:
+
+- `eur.csv`
+- `usd.csv`
+- `gbp.csv`
+
+Każdy rekord zawiera datę obowiązywania kursu
+oraz jego wartość w PLN.
+
+Przykładowy format rekordu:
+
+```csv
+2026-11-24,4.2500
+```
+
+Powyższy rekord przedstawia przykładową wartość,
+a nie rzeczywisty kurs NBP.
+
+### Idempotentność procesu
+
+Skrypt wykorzystuje datę jako unikalny klucz rekordu.
+Jeżeli kurs z danego dnia znajduje się już w pliku,
+jego wartość zostaje zaktualizowana zamiast dodawania
+kolejnego wiersza.
+
+Ponowne uruchomienie skryptu dla tych samych danych
+nie powoduje powstawania duplikatów. Jeżeli zawartość
+pliku nie uległa zmianie, skrypt nie zapisuje go ponownie.
+
+### Obsługa błędów
+
+W przypadku otrzymania odpowiedzi HTTP 404 skrypt
+informuje o braku tabeli kursowej i kończy działanie
+bez zapisywania nowych danych.
+
+Pozostałe błędy HTTP oraz błędy walidacji powodują
+przerwanie wykonywania skryptu.
+
+W dni wolne, gdy API zwraca ostatnią dostępną tabelę,
+mechanizm idempotentności zapobiega powielaniu
+wcześniej zapisanych rekordów.
+
+### Automatyzacja potoku
+
+Docelowo cały proces ETL będzie uruchamiany
+automatycznie przez GitHub Actions, a zapisane dane
+będą wykorzystywane do generowania strony internetowej
+oraz wykresów historycznych publikowanych przez
+GitHub Pages.
+
+Na obecnym etapie istniejący workflow pobiera kurs EUR,
+natomiast skrypt Python obsługuje już wszystkie trzy
+wymagane waluty.
