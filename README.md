@@ -166,3 +166,83 @@ GitHub Pages.
 Na obecnym etapie istniejący workflow pobiera kurs EUR,
 natomiast skrypt Python obsługuje już wszystkie trzy
 wymagane waluty.
+
+
+
+## Opis architektury systemu
+
+Projekt wykorzystuje architekturę opartą na usługach
+platformy GitHub oraz publicznym API Narodowego Banku
+Polskiego. Docelowe rozwiązanie nie wymaga utrzymywania
+własnego, stale działającego serwera.
+
+### Komponenty systemu
+
+| Komponent | Odpowiedzialność |
+|---|---|
+| GitHub Actions | Automatyczne uruchamianie potoku danych według harmonogramu lub na żądanie. |
+| NBP REST API | Dostarczanie aktualnych kursów walut w formacie JSON. |
+| Python | Pobieranie, walidacja i przetwarzanie danych. |
+| Pliki CSV | Przechowywanie aktualnych i historycznych kursów walut. |
+| Repozytorium GitHub | Przechowywanie kodu źródłowego, danych oraz historii zmian. |
+| Generator HTML | Przygotowanie strony z aktualnymi kursami i wykresami historycznymi. |
+| GitHub Pages | Publikowanie statycznej strony internetowej. |
+
+### Przepływ danych
+
+Docelowy przepływ danych w systemie przebiega
+w następujący sposób:
+
+1. GitHub Actions uruchamia proces zgodnie
+   ze zdefiniowanym harmonogramem.
+2. Skrypt Python pobiera tabelę kursów z API NBP.
+3. Pobrane dane są sprawdzane i przetwarzane.
+4. Kursy walut są zapisywane w plikach CSV.
+5. Na podstawie zapisanych danych generowana jest
+   strona HTML zawierająca kursy oraz wykresy.
+6. Zaktualizowane pliki są zapisywane w repozytorium.
+7. GitHub Pages udostępnia stronę użytkownikom.
+
+### Uzasadnienie wyboru architektury
+
+Zastosowanie usług GitHub pozwala ograniczyć
+złożoność infrastruktury oraz koszty utrzymania
+systemu.
+
+Najważniejsze zalety rozwiązania:
+
+- Automatyzacja procesu pobierania danych.
+- Brak konieczności utrzymywania własnego serwera.
+- Możliwość ręcznego uruchomienia procesu.
+- Przechowywanie historii zmian w systemie Git.
+- Niewielkie wymagania dotyczące zasobów obliczeniowych.
+- Możliwość bezpłatnego hostowania publicznej
+  strony statycznej w GitHub Pages.
+- Rozdzielenie pobierania, przetwarzania,
+  przechowywania i prezentacji danych.
+
+### Ograniczenia architektury
+
+- Zależność od dostępności zewnętrznego API NBP.
+- Zależność od dostępności usług platformy GitHub.
+- Możliwość opóźnień w wykonywaniu zaplanowanych zadań.
+- Ograniczona skalowalność przechowywania danych
+  w plikach CSV w porównaniu z bazami danych.
+- Brak dynamicznego backendu w GitHub Pages.
+
+Ze względu na niewielką ilość przetwarzanych danych
+oraz częstotliwość aktualizacji kursów walut
+ograniczenia te są akceptowalne w ramach projektu.
+
+### Charakterystyka rozwiązania chmurowego
+
+System wykorzystuje podejście zbliżone do modelu
+serverless, w którym infrastruktura wykonawcza
+jest zarządzana przez dostawcę usługi.
+
+Zadania obliczeniowe wykonywane są okresowo przez
+GitHub Actions, natomiast dane i strona internetowa
+są przechowywane i udostępniane za pomocą usług GitHub.
+
+Pozwala to skoncentrować się na logice aplikacji
+zamiast na konfiguracji i administracji serwerami.
