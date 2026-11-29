@@ -246,3 +246,99 @@ są przechowywane i udostępniane za pomocą usług GitHub.
 
 Pozwala to skoncentrować się na logice aplikacji
 zamiast na konfiguracji i administracji serwerami.
+
+
+
+## Harmonogram uruchamiania i wybór UTC
+
+Automatyzacja pobierania kursów walut wykorzystuje
+mechanizm harmonogramów dostępny w GitHub Actions.
+Harmonogram jest definiowany za pomocą składni CRON.
+
+W pliku `.github/workflows/kurs-eur.yml`
+zastosowano następującą konfigurację:
+
+```yaml
+schedule:
+  - cron: '20 12 * * 1-5'
+```
+
+### Interpretacja harmonogramu CRON
+
+| Pole | Wartość | Znaczenie |
+|---|---|---|
+| Minuta | 20 | Dwudziesta minuta godziny |
+| Godzina | 12 | Godzina 12:00 UTC |
+| Dzień miesiąca | * | Dowolny dzień miesiąca |
+| Miesiąc | * | Każdy miesiąc |
+| Dzień tygodnia | 1-5 | Od poniedziałku do piątku |
+
+Proces jest zaplanowany na godzinę 12:20 UTC
+od poniedziałku do piątku.
+
+### Uzasadnienie wyboru godziny
+
+Narodowy Bank Polski aktualizuje tabelę A średnich
+kursów walut w dni robocze pomiędzy godziną 11:45
+a 12:15 czasu polskiego.
+
+Wybrana godzina zapewnia zapas czasu pomiędzy
+standardowym terminem publikacji tabeli kursowej
+a uruchomieniem procesu pobierania danych.
+
+### UTC a czas lokalny w Polsce
+
+GitHub Actions domyślnie interpretuje harmonogramy
+w strefie czasowej UTC (Coordinated Universal Time).
+
+W Polsce obowiązują dwie wartości przesunięcia
+względem UTC, zależnie od pory roku.
+
+| Okres | Strefa czasowa | Godzina uruchomienia |
+|---|---|---|
+| Czas zimowy | CET (UTC+1) | 13:20 |
+| Czas letni | CEST (UTC+2) | 14:20 |
+
+Zastosowanie stałego harmonogramu UTC pozwala
+uniknąć konieczności sezonowej modyfikacji konfiguracji.
+
+W obu przypadkach proces jest zaplanowany po
+standardowej godzinie publikacji kursów przez NBP.
+
+### Obsługa dni wolnych
+
+Harmonogram wyklucza soboty i niedziele, ale nie
+uwzględnia automatycznie świąt przypadających
+w środku tygodnia.
+
+W takie dni API NBP może zwrócić ostatnią dostępną
+tabelę kursową.
+
+Docelowy mechanizm idempotentnego zapisu
+zaimplementowany w skrypcie `fetch_rates.py`
+zapobiega powielaniu wcześniej zapisanych danych.
+
+### Ręczne uruchamianie procesu
+
+Konfiguracja GitHub Actions zawiera również
+mechanizm `workflow_dispatch`, który umożliwia
+ręczne uruchomienie procesu.
+
+Funkcja ta jest przydatna podczas testowania,
+diagnostyki błędów oraz ponownego pobierania danych.
+
+### Ograniczenia harmonogramu
+
+Zaplanowane uruchomienia GitHub Actions mogą
+występować z opóźnieniem, między innymi ze względu
+na obciążenie infrastruktury dostawcy.
+
+Harmonogram określa planowany moment uruchomienia,
+a nie gwarantowany czas rozpoczęcia zadania.
+
+### Źródła
+
+- [NBP – terminy publikacji kursów walut](https://nbp.pl/statystyka-i-sprawozdawczosc/kursy/informacja-o-terminach-publikacji-kursow-walut/)
+- [Dokumentacja API NBP](https://api.nbp.pl/)
+- [GitHub Actions – Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
+- [GitHub Actions – Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
