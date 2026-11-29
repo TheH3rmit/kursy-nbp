@@ -342,3 +342,165 @@ a nie gwarantowany czas rozpoczęcia zadania.
 - [Dokumentacja API NBP](https://api.nbp.pl/)
 - [GitHub Actions – Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 - [GitHub Actions – Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
+
+
+
+## Odpowiednik rozwiązania w AWS
+
+Alternatywną metodą realizacji projektu jest
+wykorzystanie usług Amazon Web Services (AWS).
+Proponowana architektura opiera się na modelu
+serverless, dzięki czemu nie wymaga utrzymywania
+dedykowanego serwera.
+
+### Wykorzystywane usługi
+
+| Usługa AWS | Zastosowanie w projekcie |
+|---|---|
+| Amazon EventBridge Scheduler | Automatyczne uruchamianie potoku danych. |
+| AWS Lambda | Pobieranie, walidacja i przetwarzanie kursów walut oraz generowanie HTML. |
+| Amazon S3 | Przechowywanie plików CSV, HTML i wykresów. |
+| Amazon CloudFront | Udostępnianie strony internetowej użytkownikom przez HTTPS. |
+| Amazon CloudWatch | Monitorowanie działania systemu oraz przechowywanie logów. |
+| AWS IAM | Zarządzanie uprawnieniami i dostępem do zasobów. |
+
+### Schemat architektury AWS
+
+```mermaid
+flowchart TD
+    A["Amazon EventBridge Scheduler"]
+    B["AWS Lambda - Python"]
+    C["NBP REST API"]
+    D[("Amazon S3 - CSV")]
+    E["Generowanie HTML i wykresów"]
+    F[("Amazon S3 - strona WWW")]
+    G["Amazon CloudFront"]
+    H["Użytkownik"]
+    I["Amazon CloudWatch"]
+    J["AWS IAM"]
+
+    A --> B
+    B <-->|HTTP / JSON| C
+    B <-->|Odczyt i zapis| D
+    B --> E
+    E --> F
+    F --> G
+    G --> H
+    B --> I
+    J -.->|Uprawnienia| B
+```
+
+### Automatyzacja procesu
+
+Amazon EventBridge Scheduler odpowiada za
+uruchamianie funkcji AWS Lambda według ustalonego
+harmonogramu.
+
+Odpowiednikiem harmonogramu zastosowanego
+w GitHub Actions jest wyrażenie:
+
+```
+cron(20 12 ? * MON-FRI *)
+```
+
+Przy ustawieniu strefy czasowej UTC funkcja będzie
+uruchamiana od poniedziałku do piątku o godzinie
+12:20 UTC.
+
+### Przetwarzanie danych
+
+Funkcja AWS Lambda wykonywałaby kod Python
+odpowiedzialny za pobieranie kursów EUR, USD i GBP
+z publicznego API NBP.
+
+Logika walidacji i transformacji danych mogłaby
+pozostać zbliżona do obecnej implementacji.
+
+Konieczne byłoby jednak dostosowanie skryptu
+do środowiska AWS Lambda oraz zastąpienie zapisu
+do lokalnych plików operacjami odczytu i zapisu
+obiektów w Amazon S3.
+
+Do komunikacji z usługami AWS można wykorzystać
+bibliotekę Boto3.
+
+### Przechowywanie danych
+
+Amazon S3 pełniłby funkcję magazynu obiektowego
+dla plików zawierających historię kursów walut.
+
+Funkcja Lambda pobierałaby istniejące pliki CSV,
+aktualizowała ich zawartość z zachowaniem
+idempotentności, a następnie zapisywała je
+ponownie w magazynie S3.
+
+W Amazon S3 przechowywane byłyby również pliki
+HTML oraz wykresy generowane na podstawie danych
+historycznych.
+
+### Publikacja strony internetowej
+
+Strona internetowa byłaby udostępniana za pomocą
+Amazon CloudFront, wykorzystującego Amazon S3
+jako źródło plików statycznych.
+
+Mechanizm Origin Access Control (OAC) pozwoliłby
+zachować prywatny dostęp do zasobnika S3,
+jednocześnie umożliwiając udostępnianie strony
+za pośrednictwem CloudFront.
+
+Odpowiednie ustawienie czasu przechowywania danych
+w pamięci podręcznej pozwoliłoby na regularne
+udostępnianie aktualnych kursów walut.
+
+### Monitorowanie i bezpieczeństwo
+
+Amazon CloudWatch umożliwiałby analizowanie logów
+funkcji Lambda, monitorowanie czasu wykonywania
+oraz identyfikowanie błędów.
+
+AWS IAM odpowiadałby za przydzielanie uprawnień
+poszczególnym komponentom zgodnie z zasadą
+minimalnych uprawnień.
+
+Funkcja Lambda otrzymałaby dostęp wyłącznie
+do zasobów niezbędnych do realizacji potoku danych.
+
+### Zalety rozwiązania AWS
+
+- Brak konieczności utrzymywania własnego serwera.
+- Automatyczne skalowanie zasobów.
+- Rozliczanie wielu usług na podstawie zużycia.
+- Rozbudowane mechanizmy monitorowania.
+- Możliwość dalszej rozbudowy systemu.
+- Rozdzielenie przetwarzania, przechowywania
+  i publikowania danych.
+
+### Wady rozwiązania AWS
+
+- Większa złożoność konfiguracji.
+- Konieczność posiadania konta AWS.
+- Konieczność dostosowania istniejącego kodu.
+- Ryzyko naliczenia dodatkowych opłat
+  po przekroczeniu bezpłatnych limitów.
+
+Ze względu na niewielką ilość danych oraz niską
+częstotliwość uruchamiania potoku proponowane
+rozwiązanie powinno charakteryzować się niewielkimi
+kosztami eksploatacji.
+
+Architektura AWS stanowi teoretyczną alternatywę
+dla rozwiązania opartego na GitHub Actions
+i GitHub Pages. Nie jest ona wdrażana w ramach
+obecnej implementacji projektu.
+
+### Źródła AWS
+
+- [Amazon EventBridge Scheduler](https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html)
+- [AWS Lambda](https://aws.amazon.com/lambda/)
+- [Amazon S3](https://aws.amazon.com/s3/)
+- [Amazon CloudFront](https://aws.amazon.com/cloudfront/)
+- [Amazon CloudWatch](https://aws.amazon.com/cloudwatch/)
+- [AWS IAM](https://aws.amazon.com/iam/)
+- [Dokumentacja harmonogramów AWS](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html)
+- [CloudFront Origin Access Control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
