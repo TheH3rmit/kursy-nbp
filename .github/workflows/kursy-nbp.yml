@@ -11,6 +11,7 @@ concurrency:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   fetch-rates:
@@ -35,3 +36,7 @@ jobs:
             git commit -m "Kursy $(date -u +%F)"
             git push
           fi
+      - name: Detect currency alerts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m skrypty.detect_currency_rate_change

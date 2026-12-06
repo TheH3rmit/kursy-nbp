@@ -347,7 +347,57 @@ a nie gwarantowany czas rozpoczęcia zadania.
 - [GitHub Actions – Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 - [GitHub Actions – Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
 
+# Dodatki
 
+## Automatyczne alerty walutowe
+
+Rozszerzenie zaimplementowane w skrypcie `skrypty/detect_currency_rate_change.py` umożliwia automatyczne wykrywanie znaczących zmian kursów walut.
+
+### Mechanizm wykrywania
+
+System porównuje dwa ostatnie dostępne kursy każdej obsługiwanej waluty.
+
+Zmiana procentowa obliczana jest według wzoru:
+
+```text
+zmiana = ((kurs_aktualny - kurs_poprzedni) / kurs_poprzedni) * 100
+```
+
+Alert generowany jest, jeżeli wartość bezwzględna zmiany przekracza 1%. Mechanizm wykrywa zarówno wzrosty, jak i spadki kursów.
+
+### Integracja z GitHub REST API
+
+Po wykryciu znaczącej zmiany system wykorzystuje GitHub REST API do utworzenia zgłoszenia w repozytorium.
+
+Zgłoszenie zawiera:
+
+- Kod waluty.
+- Daty publikacji porównywanych kursów.
+- Poprzedni i aktualny kurs.
+- Procentową zmianę kursu.
+- Wartość progu alarmowego.
+
+### Zapobieganie duplikatom
+
+Każde zgłoszenie posiada deterministyczny tytuł zawierający kod waluty oraz datę publikacji kursu.
+
+Przykład:
+
+```text
+Currency Alert: EUR (2026-12-04)
+```
+
+Przed utworzeniem nowego zgłoszenia system sprawdza istniejące otwarte i zamknięte Issues. Mechanizm obsługuje paginację wyników API oraz pomija Pull Requesty.
+
+Ponowne wykonanie potoku nie powinno tworzyć kolejnych zgłoszeń dla tej samej waluty i daty, o ile istniejące zgłoszenie zachowuje swój identyfikujący tytuł.
+
+### Bezpieczeństwo
+
+Uwierzytelnianie odbywa się za pomocą tokena GITHUB_TOKEN udostępnianego przez GitHub Actions. Token przekazywany jest do skryptu za pośrednictwem zmiennej środowiskowej.
+
+Dane uwierzytelniające nie są przechowywane bezpośrednio w kodzie źródłowym.
+
+Komunikacja z API oraz logika wykrywania alertów są objęte testami automatycznymi.
 
 ## Odpowiednik rozwiązania w AWS
 
