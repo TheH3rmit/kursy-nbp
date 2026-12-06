@@ -1,3 +1,7 @@
+[![NBP Exchange Rates](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/kursy-nbp.yml/badge.svg?branch=main)](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/kursy-nbp.yml)
+
+[![CI - Python Tests](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/ci.yml)
+
 # kursy-nbp
 Projekt semestralny na przedmiot wprowadzenie do przetwarzania w chmurze
 
