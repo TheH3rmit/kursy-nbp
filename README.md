@@ -347,6 +347,55 @@ a nie gwarantowany czas rozpoczęcia zadania.
 - [GitHub Actions – Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 - [GitHub Actions – Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
 
+## Strona WWW i wykresy (GitHub Pages)
+
+Skrypt `skrypty/generate_site.py` czyta pliki `dane/*.csv`
+i tworzy stronę `strona/index.html`, która zawiera:
+
+- tabelę aktualnych kursów EUR, USD i GBP wraz ze zmianą
+  względem poprzedniego notowania,
+- wykresy historyczne dla każdej waluty z wyborem zakresu
+  (1 miesiąc, 3 miesiące, cała historia) oraz wartościami
+  minimalną i maksymalną w wybranym okresie.
+
+Generator korzysta wyłącznie z biblioteki standardowej Pythona.
+Dane są osadzane na stronie w formacie JSON, a wykresy rysuje
+w przeglądarce biblioteka Chart.js ładowana z CDN
+(z weryfikacją integralności SRI).
+
+Lokalne wygenerowanie strony:
+
+```bash
+python -m skrypty.generate_site
+```
+
+Publikację obsługuje workflow `.github/workflows/strona.yml`.
+Uruchamia się po każdym zakończeniu workflow pobierającego kursy,
+po ręcznej zmianie danych lub generatora na gałęzi `main`
+oraz ręcznie. Strona jest budowana i wdrażana za pomocą
+oficjalnych akcji `actions/upload-pages-artifact`
+i `actions/deploy-pages`, więc wygenerowany HTML
+nie jest zapisywany w repozytorium.
+
+Jednorazowa konfiguracja: w ustawieniach repozytorium
+(Settings → Pages → Build and deployment) należy wybrać
+źródło **GitHub Actions**.
+
+## Import danych historycznych
+
+Skrypt `skrypty/import_history.py` dopisuje do plików
+`dane/*.csv` kursy z pliku z danymi historycznymi
+(format `Data;Nr tabeli NBP;EUR/PLN;GBP/PLN;USD/PLN`,
+przecinki dziesiętne):
+
+```bash
+python -m skrypty.import_history "plik.csv"
+```
+
+Skrypt nie tworzy duplikatów. Jeżeli dla tej samej daty
+kurs w pliku różni się od już zapisanego, przerywa działanie
+i nie zapisuje żadnych zmian.
+
 # Dodatki
 
 ## Automatyczne alerty walutowe
