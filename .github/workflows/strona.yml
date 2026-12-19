@@ -1,0 +1,61 @@
+name: Strona WWW (GitHub Pages)
+
+on:
+  # Po każdym zakończeniu pobierania kursów
+  workflow_run:
+    workflows: ["NBP Exchange Rates"]
+    types: [completed]
+  # Po zmianie danych lub generatora wprowadzonej ręcznie
+  push:
+    branches: [main]
+    paths:
+      - "dane/**"
+      - "skrypty/generate_site.py"
+      - ".github/workflows/strona.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # Zawsze najnowszy stan main, razem z kursami zapisanymi przez bota
+      - name: Checkout repo
+        uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Generate site
+        run: python -m skrypty.generate_site
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: strona
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
