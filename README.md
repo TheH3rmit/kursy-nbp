@@ -1,56 +1,36 @@
-[![NBP Exchange Rates](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/kursy-nbp.yml/badge.svg?branch=main)](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/kursy-nbp.yml)
-
-[![CI - Python Tests](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/ci.yml)
-
 # kursy-nbp
-Projekt semestralny na przedmiot wprowadzenie do przetwarzania w chmurze
+
+[![NBP Exchange Rates](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/kursy-nbp.yml/badge.svg?branch=main)](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/kursy-nbp.yml) [![CI - Python Tests](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TheH3rmit/kursy-nbp/actions/workflows/ci.yml)
+
+Projekt semestralny z przedmiotu „Wprowadzenie do przetwarzania w chmurze”.
 
 ## Cel projektu
-Celem projektu jest stworzenie automatycznego systemu
-pobierania, przetwarzania i publikowania kursów walut
-z API Narodowego Banku Polskiego.
 
-## Skład zespołu
-- Jakub - GitHub: @TheH3rmit 
-- Marcel - Github: @Marcelinder
-- Filip - Github: @filip11990
+System automatycznie pobiera, przetwarza i publikuje kursy EUR, USD i GBP
+z API Narodowego Banku Polskiego. Zapisuje też ceny złota. Historię notowań
+można przeglądać w [plikach CSV](dane/) i analizować w [notatniku](analisis/analysis.ipynb).
 
-## Podział obowiązków
+## Spis treści
 
-#### Jakub – Automatyzacja i przetwarzanie danych
-- Konfiguracja repozytorium i GitHub Actions.
-- Przygotowanie harmonogramu uruchamiania w dni robocze.
-- Implementacja pobierania kursów EUR, USD i GBP z API NBP.
-- Walidacja i transformacja pobranych danych.
-- Idempotentny zapis kursów do plików CSV.
-- Obsługa dni bez tabel kursowych.
-- Integracja komponentów projektu.
+1. [Architektura systemu](#architektura-systemu)
+2. [Potok danych ETL](#potok-danych-etl) · [Import historii](#import-danych-historycznych)
+3. [Harmonogram i czas UTC](#harmonogram-i-czas-utc)
+4. [Strona WWW i wykresy](#strona-www-i-wykresy)
+5. [Dodatki](#dodatki) · [Alerty walutowe](#automatyczne-alerty-walutowe) · [Google Colab](#analiza-danych-w-google-colab)
+6. [Alternatywne architektury chmurowe](#alternatywne-architektury-chmurowe) · [AWS](#aws) · [Microsoft Azure](#microsoft-azure)
+7. [Szacunkowy kosztorys miesięczny](#szacunkowy-kosztorys-miesięczny) · [Porównanie kosztów](#porównanie-kosztów-miesięcznych) · [Wnioski](#wnioski)
+8. [Zespół i podział obowiązków](#zespół-i-podział-obowiązków)
 
-#### Andrzej – Dane historyczne
-- Pobranie historii kursów z co najmniej trzech miesięcy.
-- Uzupełnienie plików CSV danymi historycznymi.
-- Sprawdzenie poprawności dat i kompletności danych.
+## Architektura systemu
 
-#### Marcel – Prezentacja danych
-- Generowanie strony HTML z aktualnymi kursami.
-- Przygotowanie wykresów historycznych.
-- Konfiguracja i publikacja strony przez GitHub Pages.
+Projekt wykorzystuje architekturę opartą na usługach
+platformy GitHub oraz publicznym API Narodowego Banku
+Polskiego. Docelowe rozwiązanie nie wymaga utrzymywania
+własnego, stale działającego serwera.
 
-#### Filip – Dokumentacja i kosztorys
-- Przygotowanie dokumentacji potoku danych w README.
-- Opis architektury i schematu systemu.
-- Wyjaśnienie wyboru harmonogramu UTC.
-- Opis odpowiedników rozwiązania w AWS i Azure.
-- Przygotowanie szacunkowego kosztorysu miesięcznego.
+### Schemat projektu
 
-### Zadania wspólne
-- Weryfikacja poprawności działania systemu.
-- Przygotowanie prezentacji końcowej.
-- Demonstracja działającego projektu.
-
-## Architektura projektu
-
-``` mermaid
+```mermaid
 flowchart TD
     A["GitHub Actions<br/>Harmonogram / ręcznie"]
     B["Python - pobieranie danych"]
@@ -71,7 +51,78 @@ flowchart TD
     G --> H
 ```
 
-## Dokumentacja potoku danych (ETL)
+### Komponenty systemu
+
+| Komponent | Odpowiedzialność |
+|---|---|
+| GitHub Actions | Automatyczne uruchamianie potoku danych według harmonogramu lub na żądanie. |
+| NBP REST API | Dostarczanie aktualnych kursów walut w formacie JSON. |
+| Python | Pobieranie, walidacja i przetwarzanie danych. |
+| Pliki CSV | Przechowywanie aktualnych i historycznych kursów walut. |
+| Repozytorium GitHub | Przechowywanie kodu źródłowego, danych oraz historii zmian. |
+| Generator HTML | Przygotowanie strony z aktualnymi kursami i wykresami historycznymi. |
+| GitHub Pages | Publikowanie statycznej strony internetowej. |
+
+### Przepływ danych
+
+Docelowy przepływ danych w systemie przebiega
+w następujący sposób:
+
+1. GitHub Actions uruchamia proces zgodnie
+   ze zdefiniowanym harmonogramem.
+2. Skrypt Python pobiera tabelę kursów z API NBP.
+3. Pobrane dane są sprawdzane i przetwarzane.
+4. Kursy walut są zapisywane w plikach CSV.
+5. Na podstawie zapisanych danych generowana jest
+   strona HTML zawierająca kursy oraz wykresy.
+6. Zaktualizowane pliki są zapisywane w repozytorium.
+7. GitHub Pages udostępnia stronę użytkownikom.
+
+### Uzasadnienie wyboru architektury
+
+Zastosowanie usług GitHub pozwala ograniczyć
+złożoność infrastruktury oraz koszty utrzymania
+systemu.
+
+Najważniejsze zalety rozwiązania:
+
+- Automatyzacja procesu pobierania danych.
+- Brak konieczności utrzymywania własnego serwera.
+- Możliwość ręcznego uruchomienia procesu.
+- Przechowywanie historii zmian w systemie Git.
+- Niewielkie wymagania dotyczące zasobów obliczeniowych.
+- Możliwość bezpłatnego hostowania publicznej
+  strony statycznej w GitHub Pages.
+- Rozdzielenie pobierania, przetwarzania,
+  przechowywania i prezentacji danych.
+
+### Ograniczenia architektury
+
+- Zależność od dostępności zewnętrznego API NBP.
+- Zależność od dostępności usług platformy GitHub.
+- Możliwość opóźnień w wykonywaniu zaplanowanych zadań.
+- Ograniczona skalowalność przechowywania danych
+  w plikach CSV w porównaniu z bazami danych.
+- Brak dynamicznego backendu w GitHub Pages.
+
+Ze względu na niewielką ilość przetwarzanych danych
+oraz częstotliwość aktualizacji kursów walut
+ograniczenia te są akceptowalne w ramach projektu.
+
+### Charakterystyka rozwiązania chmurowego
+
+System wykorzystuje podejście zbliżone do modelu
+serverless, w którym infrastruktura wykonawcza
+jest zarządzana przez dostawcę usługi.
+
+Zadania obliczeniowe wykonywane są okresowo przez
+GitHub Actions, natomiast dane i strona internetowa
+są przechowywane i udostępniane za pomocą usług GitHub.
+
+Pozwala to skoncentrować się na logice aplikacji
+zamiast na konfiguracji i administracji serwerami.
+
+## Potok danych ETL
 
 Potok danych w projekcie opiera się na modelu ETL
 (Extract, Transform, Load), który obejmuje pobieranie,
@@ -161,105 +212,38 @@ wcześniej zapisanych rekordów.
 
 ### Automatyzacja potoku
 
-Docelowo cały proces ETL będzie uruchamiany
-automatycznie przez GitHub Actions, a zapisane dane
-będą wykorzystywane do generowania strony internetowej
-oraz wykresów historycznych publikowanych przez
-GitHub Pages.
+GitHub Actions uruchamia potok ETL w ramach workflow
+[`kursy-nbp.yml`](.github/workflows/kursy-nbp.yml).
+Skrypt `skrypty/fetch_rates.py` pobiera kursy EUR, USD i GBP,
+a `skrypty/fetch_gold.py` pobiera cenę złota. Po zapisaniu danych
+workflow sprawdza, czy należy wygenerować alerty walutowe.
+Osobny workflow generuje stronę i wykresy historyczne dla GitHub Pages.
 
-Na obecnym etapie istniejący workflow pobiera kurs EUR,
-natomiast skrypt Python obsługuje już wszystkie trzy
-wymagane waluty.
+W repozytorium znajduje się również workflow
+[`kurs-eur.yml`](.github/workflows/kurs-eur.yml), który pobiera wyłącznie kurs EUR.
 
+### Import danych historycznych
 
+Skrypt `skrypty/import_history.py` dopisuje do plików
+`dane/*.csv` kursy z pliku z danymi historycznymi
+(format `Data;Nr tabeli NBP;EUR/PLN;GBP/PLN;USD/PLN`,
+przecinki dziesiętne):
 
-## Opis architektury systemu
+```bash
+python -m skrypty.import_history "plik.csv"
+```
 
-Projekt wykorzystuje architekturę opartą na usługach
-platformy GitHub oraz publicznym API Narodowego Banku
-Polskiego. Docelowe rozwiązanie nie wymaga utrzymywania
-własnego, stale działającego serwera.
+Skrypt nie tworzy duplikatów. Jeżeli dla tej samej daty
+kurs w pliku różni się od już zapisanego, przerywa działanie
+i nie zapisuje żadnych zmian.
 
-### Komponenty systemu
-
-| Komponent | Odpowiedzialność |
-|---|---|
-| GitHub Actions | Automatyczne uruchamianie potoku danych według harmonogramu lub na żądanie. |
-| NBP REST API | Dostarczanie aktualnych kursów walut w formacie JSON. |
-| Python | Pobieranie, walidacja i przetwarzanie danych. |
-| Pliki CSV | Przechowywanie aktualnych i historycznych kursów walut. |
-| Repozytorium GitHub | Przechowywanie kodu źródłowego, danych oraz historii zmian. |
-| Generator HTML | Przygotowanie strony z aktualnymi kursami i wykresami historycznymi. |
-| GitHub Pages | Publikowanie statycznej strony internetowej. |
-
-### Przepływ danych
-
-Docelowy przepływ danych w systemie przebiega
-w następujący sposób:
-
-1. GitHub Actions uruchamia proces zgodnie
-   ze zdefiniowanym harmonogramem.
-2. Skrypt Python pobiera tabelę kursów z API NBP.
-3. Pobrane dane są sprawdzane i przetwarzane.
-4. Kursy walut są zapisywane w plikach CSV.
-5. Na podstawie zapisanych danych generowana jest
-   strona HTML zawierająca kursy oraz wykresy.
-6. Zaktualizowane pliki są zapisywane w repozytorium.
-7. GitHub Pages udostępnia stronę użytkownikom.
-
-### Uzasadnienie wyboru architektury
-
-Zastosowanie usług GitHub pozwala ograniczyć
-złożoność infrastruktury oraz koszty utrzymania
-systemu.
-
-Najważniejsze zalety rozwiązania:
-
-- Automatyzacja procesu pobierania danych.
-- Brak konieczności utrzymywania własnego serwera.
-- Możliwość ręcznego uruchomienia procesu.
-- Przechowywanie historii zmian w systemie Git.
-- Niewielkie wymagania dotyczące zasobów obliczeniowych.
-- Możliwość bezpłatnego hostowania publicznej
-  strony statycznej w GitHub Pages.
-- Rozdzielenie pobierania, przetwarzania,
-  przechowywania i prezentacji danych.
-
-### Ograniczenia architektury
-
-- Zależność od dostępności zewnętrznego API NBP.
-- Zależność od dostępności usług platformy GitHub.
-- Możliwość opóźnień w wykonywaniu zaplanowanych zadań.
-- Ograniczona skalowalność przechowywania danych
-  w plikach CSV w porównaniu z bazami danych.
-- Brak dynamicznego backendu w GitHub Pages.
-
-Ze względu na niewielką ilość przetwarzanych danych
-oraz częstotliwość aktualizacji kursów walut
-ograniczenia te są akceptowalne w ramach projektu.
-
-### Charakterystyka rozwiązania chmurowego
-
-System wykorzystuje podejście zbliżone do modelu
-serverless, w którym infrastruktura wykonawcza
-jest zarządzana przez dostawcę usługi.
-
-Zadania obliczeniowe wykonywane są okresowo przez
-GitHub Actions, natomiast dane i strona internetowa
-są przechowywane i udostępniane za pomocą usług GitHub.
-
-Pozwala to skoncentrować się na logice aplikacji
-zamiast na konfiguracji i administracji serwerami.
-
-
-
-## Harmonogram uruchamiania i wybór UTC
+## Harmonogram i czas UTC
 
 Automatyzacja pobierania kursów walut wykorzystuje
 mechanizm harmonogramów dostępny w GitHub Actions.
 Harmonogram jest definiowany za pomocą składni CRON.
 
-W pliku `.github/workflows/kurs-eur.yml`
+W plikach `.github/workflows/kursy-nbp.yml` i `.github/workflows/kurs-eur.yml`
 zastosowano następującą konfigurację:
 
 ```yaml
@@ -347,7 +331,7 @@ a nie gwarantowany czas rozpoczęcia zadania.
 - [GitHub Actions – Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 - [GitHub Actions – Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
 
-## Strona WWW i wykresy (GitHub Pages)
+## Strona WWW i wykresy
 
 Skrypt `skrypty/generate_site.py` czyta pliki `dane/*.csv`
 i tworzy stronę `strona/index.html`, która zawiera:
@@ -381,28 +365,13 @@ Jednorazowa konfiguracja: w ustawieniach repozytorium
 (Settings → Pages → Build and deployment) należy wybrać
 źródło **GitHub Actions**.
 
-## Import danych historycznych
+## Dodatki
 
-Skrypt `skrypty/import_history.py` dopisuje do plików
-`dane/*.csv` kursy z pliku z danymi historycznymi
-(format `Data;Nr tabeli NBP;EUR/PLN;GBP/PLN;USD/PLN`,
-przecinki dziesiętne):
-
-```bash
-python -m skrypty.import_history "plik.csv"
-```
-
-Skrypt nie tworzy duplikatów. Jeżeli dla tej samej daty
-kurs w pliku różni się od już zapisanego, przerywa działanie
-i nie zapisuje żadnych zmian.
-
-# Dodatki
-
-## Automatyczne alerty walutowe
+### Automatyczne alerty walutowe
 
 Rozszerzenie zaimplementowane w skrypcie `skrypty/detect_currency_rate_change.py` umożliwia automatyczne wykrywanie znaczących zmian kursów walut.
 
-### Mechanizm wykrywania
+#### Mechanizm wykrywania
 
 System porównuje dwa ostatnie dostępne kursy każdej obsługiwanej waluty.
 
@@ -414,7 +383,7 @@ zmiana = ((kurs_aktualny - kurs_poprzedni) / kurs_poprzedni) * 100
 
 Alert generowany jest, jeżeli wartość bezwzględna zmiany przekracza 1%. Mechanizm wykrywa zarówno wzrosty, jak i spadki kursów.
 
-### Integracja z GitHub REST API
+#### Integracja z GitHub REST API
 
 Po wykryciu znaczącej zmiany system wykorzystuje GitHub REST API do utworzenia zgłoszenia w repozytorium.
 
@@ -426,7 +395,7 @@ Zgłoszenie zawiera:
 - Procentową zmianę kursu.
 - Wartość progu alarmowego.
 
-### Zapobieganie duplikatom
+#### Zapobieganie duplikatom
 
 Każde zgłoszenie posiada deterministyczny tytuł zawierający kod waluty oraz datę publikacji kursu.
 
@@ -440,7 +409,7 @@ Przed utworzeniem nowego zgłoszenia system sprawdza istniejące otwarte i zamkn
 
 Ponowne wykonanie potoku nie powinno tworzyć kolejnych zgłoszeń dla tej samej waluty i daty, o ile istniejące zgłoszenie zachowuje swój identyfikujący tytuł.
 
-### Bezpieczeństwo
+#### Bezpieczeństwo
 
 Uwierzytelnianie odbywa się za pomocą tokena GITHUB_TOKEN udostępnianego przez GitHub Actions. Token przekazywany jest do skryptu za pośrednictwem zmiennej środowiskowej.
 
@@ -448,7 +417,17 @@ Dane uwierzytelniające nie są przechowywane bezpośrednio w kodzie źródłowy
 
 Komunikacja z API oraz logika wykrywania alertów są objęte testami automatycznymi.
 
-## Odpowiednik rozwiązania w AWS
+### Analiza danych w Google Colab
+
+Notatnik zawiera analizę historycznych kursów EUR, USD,
+GBP oraz cen złota, statystyki opisowe, wykresy,
+analizę zmienności, zmian procentowych i korelacji.
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/TheH3rmit/kursy-nbp/blob/main/analisis/analysis.ipynb)
+
+## Alternatywne architektury chmurowe
+
+### AWS
 
 Alternatywną metodą realizacji projektu jest
 wykorzystanie usług Amazon Web Services (AWS).
@@ -456,7 +435,7 @@ Proponowana architektura opiera się na modelu
 serverless, dzięki czemu nie wymaga utrzymywania
 dedykowanego serwera.
 
-### Wykorzystywane usługi
+#### Wykorzystywane usługi
 
 | Usługa AWS | Zastosowanie w projekcie |
 |---|---|
@@ -467,7 +446,7 @@ dedykowanego serwera.
 | Amazon CloudWatch | Monitorowanie działania systemu oraz przechowywanie logów. |
 | AWS IAM | Zarządzanie uprawnieniami i dostępem do zasobów. |
 
-### Schemat architektury AWS
+#### Schemat architektury AWS
 
 ```mermaid
 flowchart TD
@@ -493,7 +472,7 @@ flowchart TD
     J -.->|Uprawnienia| B
 ```
 
-### Automatyzacja procesu
+#### Automatyzacja procesu
 
 Amazon EventBridge Scheduler odpowiada za
 uruchamianie funkcji AWS Lambda według ustalonego
@@ -510,7 +489,7 @@ Przy ustawieniu strefy czasowej UTC funkcja będzie
 uruchamiana od poniedziałku do piątku o godzinie
 12:20 UTC.
 
-### Przetwarzanie danych
+#### Przetwarzanie danych
 
 Funkcja AWS Lambda wykonywałaby kod Python
 odpowiedzialny za pobieranie kursów EUR, USD i GBP
@@ -527,7 +506,7 @@ obiektów w Amazon S3.
 Do komunikacji z usługami AWS można wykorzystać
 bibliotekę Boto3.
 
-### Przechowywanie danych
+#### Przechowywanie danych
 
 Amazon S3 pełniłby funkcję magazynu obiektowego
 dla plików zawierających historię kursów walut.
@@ -541,7 +520,7 @@ W Amazon S3 przechowywane byłyby również pliki
 HTML oraz wykresy generowane na podstawie danych
 historycznych.
 
-### Publikacja strony internetowej
+#### Publikacja strony internetowej
 
 Strona internetowa byłaby udostępniana za pomocą
 Amazon CloudFront, wykorzystującego Amazon S3
@@ -556,7 +535,7 @@ Odpowiednie ustawienie czasu przechowywania danych
 w pamięci podręcznej pozwoliłoby na regularne
 udostępnianie aktualnych kursów walut.
 
-### Monitorowanie i bezpieczeństwo
+#### Monitorowanie i bezpieczeństwo
 
 Amazon CloudWatch umożliwiałby analizowanie logów
 funkcji Lambda, monitorowanie czasu wykonywania
@@ -569,7 +548,7 @@ minimalnych uprawnień.
 Funkcja Lambda otrzymałaby dostęp wyłącznie
 do zasobów niezbędnych do realizacji potoku danych.
 
-### Zalety rozwiązania AWS
+#### Zalety rozwiązania AWS
 
 - Brak konieczności utrzymywania własnego serwera.
 - Automatyczne skalowanie zasobów.
@@ -579,7 +558,7 @@ do zasobów niezbędnych do realizacji potoku danych.
 - Rozdzielenie przetwarzania, przechowywania
   i publikowania danych.
 
-### Wady rozwiązania AWS
+#### Wady rozwiązania AWS
 
 - Większa złożoność konfiguracji.
 - Konieczność posiadania konta AWS.
@@ -597,7 +576,7 @@ dla rozwiązania opartego na GitHub Actions
 i GitHub Pages. Nie jest ona wdrażana w ramach
 obecnej implementacji projektu.
 
-### Źródła AWS
+#### Źródła AWS
 
 - [Amazon EventBridge Scheduler](https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html)
 - [AWS Lambda](https://aws.amazon.com/lambda/)
@@ -608,9 +587,7 @@ obecnej implementacji projektu.
 - [Dokumentacja harmonogramów AWS](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html)
 - [CloudFront Origin Access Control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
 
-
-
-## Odpowiednik rozwiązania w Microsoft Azure
+### Microsoft Azure
 
 Kolejną alternatywą dla rozwiązania opartego
 na platformie GitHub jest wykorzystanie usług
@@ -621,7 +598,7 @@ architektura opiera się na modelu serverless,
 umożliwiającym realizację potoku danych bez
 konieczności utrzymywania własnego serwera.
 
-### Wykorzystywane usługi
+#### Wykorzystywane usługi
 
 | Usługa Azure | Zastosowanie w projekcie |
 |---|---|
@@ -632,7 +609,7 @@ konieczności utrzymywania własnego serwera.
 | Azure Monitor i Application Insights | Monitorowanie działania systemu oraz analiza logów. |
 | Microsoft Entra ID i Azure RBAC | Zarządzanie tożsamością oraz uprawnieniami. |
 
-### Schemat architektury Azure
+#### Schemat architektury Azure
 
 ```mermaid
 flowchart TD
@@ -658,7 +635,7 @@ flowchart TD
     J -.->|Uprawnienia| B
 ```
 
-### Automatyzacja procesu
+#### Automatyzacja procesu
 
 Azure Functions umożliwia automatyczne uruchamianie
 funkcji za pomocą mechanizmu Timer Trigger.
@@ -687,7 +664,7 @@ Przy zastosowaniu domyślnej strefy czasowej UTC
 funkcja będzie uruchamiana o godzinie 12:20 UTC
 od poniedziałku do piątku.
 
-### Przetwarzanie danych
+#### Przetwarzanie danych
 
 Azure Functions wykonywałoby kod Python
 odpowiedzialny za pobieranie oraz przetwarzanie
@@ -704,7 +681,7 @@ instancji typu Always Ready.
 Rozwiązanie to pozwala ograniczyć zużycie zasobów
 w okresach, gdy potok danych nie jest uruchamiany.
 
-### Przechowywanie danych
+#### Przechowywanie danych
 
 Azure Blob Storage pełniłby funkcję magazynu
 obiektowego przeznaczonego do przechowywania
@@ -725,7 +702,7 @@ do obsługi wewnętrznych mechanizmów działania
 środowiska wykonawczego. Zużycie tego magazynu
 należy uwzględnić w kosztorysie.
 
-### Publikacja strony internetowej
+#### Publikacja strony internetowej
 
 Azure Storage umożliwia hostowanie statycznych
 stron internetowych bez konieczności uruchamiania
@@ -743,7 +720,7 @@ pod adresem udostępnianym przez Azure Storage.
 Surowe dane historyczne oraz zasoby wewnętrzne
 funkcji pozostawałyby w prywatnych kontenerach.
 
-### Monitorowanie i bezpieczeństwo
+#### Monitorowanie i bezpieczeństwo
 
 Azure Monitor oraz Application Insights
 umożliwiałyby monitorowanie działania funkcji,
@@ -758,7 +735,7 @@ Azure RBAC (Role-Based Access Control) umożliwiałby
 przydzielanie uprawnień zgodnie z zasadą
 minimalnego dostępu do zasobów.
 
-### Zalety rozwiązania Azure
+#### Zalety rozwiązania Azure
 
 - Brak konieczności utrzymywania własnego serwera.
 - Automatyczne skalowanie zasobów.
@@ -769,7 +746,7 @@ minimalnego dostępu do zasobów.
 - Rozbudowane mechanizmy monitorowania
   oraz zarządzania uprawnieniami.
 
-### Wady rozwiązania Azure
+#### Wady rozwiązania Azure
 
 - Większa złożoność konfiguracji niż w GitHub.
 - Konieczność posiadania konta Azure.
@@ -787,7 +764,7 @@ alternatywę dla rozwiązania opartego na GitHub.
 Nie jest wdrażana w ramach obecnej implementacji
 projektu.
 
-### Źródła Azure
+#### Źródła Azure
 
 - [Azure Functions](https://learn.microsoft.com/azure/azure-functions/)
 - [Timer Trigger](https://learn.microsoft.com/azure/azure-functions/functions-bindings-timer)
@@ -797,8 +774,6 @@ projektu.
 - [Azure Monitor](https://learn.microsoft.com/azure/azure-monitor/)
 - [Managed Identity](https://learn.microsoft.com/azure/azure-functions/manage-connections)
 - [Azure RBAC](https://learn.microsoft.com/azure/role-based-access-control/overview)
-
-
 
 ## Szacunkowy kosztorys miesięczny
 
@@ -1111,3 +1086,49 @@ Microsoft Azure:
 - [Azure Pricing Calculator](https://azure.microsoft.com/en-us/pricing/calculator/)
 - [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices)
 
+## Zespół i podział obowiązków
+
+### Skład zespołu
+
+- Jakub – [@TheH3rmit](https://github.com/TheH3rmit)
+- Marcel – [@Marcelinder](https://github.com/Marcelinder)
+- Filip – [@filip11990](https://github.com/filip11990)
+- Andrzej [@akolecki-arch](https://github.com/akolecki-arch)
+
+### Podział obowiązków
+
+#### Jakub – Automatyzacja i przetwarzanie danych
+
+- Konfiguracja repozytorium i GitHub Actions.
+- Przygotowanie harmonogramu uruchamiania w dni robocze.
+- Implementacja pobierania kursów EUR, USD i GBP z API NBP.
+- Walidacja i transformacja pobranych danych.
+- Idempotentny zapis kursów do plików CSV.
+- Obsługa dni bez tabel kursowych.
+- Integracja komponentów projektu.
+
+#### Andrzej – Dane historyczne
+
+- Pobranie historii kursów z co najmniej trzech miesięcy.
+- Uzupełnienie plików CSV danymi historycznymi.
+- Sprawdzenie poprawności dat i kompletności danych.
+
+#### Marcel – Prezentacja danych
+
+- Generowanie strony HTML z aktualnymi kursami.
+- Przygotowanie wykresów historycznych.
+- Konfiguracja i publikacja strony przez GitHub Pages.
+
+#### Filip – Dokumentacja i kosztorys
+
+- Przygotowanie dokumentacji potoku danych w README.
+- Opis architektury i schematu systemu.
+- Wyjaśnienie wyboru harmonogramu UTC.
+- Opis odpowiedników rozwiązania w AWS i Azure.
+- Przygotowanie szacunkowego kosztorysu miesięcznego.
+
+#### Zadania wspólne
+
+- Weryfikacja poprawności działania systemu.
+- Przygotowanie prezentacji końcowej.
+- Demonstracja działającego projektu.
