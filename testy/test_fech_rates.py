@@ -37,125 +37,62 @@ def test_validate_rate_missing_currency():
     with pytest.raises(ValueError, match="Brak kursu: EUR"):
         validate_rate(rates, currency)
 
-#Zero currency rate
-def test_validate_rate_zero():
-    
-    rates = {"EUR": 0}
-    currency = "EUR"
-
-     
+# Reject zero, negative, NaN and infinite rates
+@pytest.mark.parametrize(
+    "rate",
+    [
+        pytest.param(0, id="zero"),
+        pytest.param(-4.25, id="negative"),
+        pytest.param(float("nan"), id="nan"),
+        pytest.param(float("inf"), id="infinity"),
+        pytest.param(float("-inf"), id="negative-infinity"),
+    ],
+)
+def test_validate_rate_invalid(rate):
     with pytest.raises(ValueError):
-        validate_rate(rates, currency)
-
-#Negative currency rate
-def test_validate_rate_negative():
-    #Arrange
-    rates = {"EUR": -4.25}
-    currency = "EUR"
-
-    #Act 
-    with pytest.raises(ValueError):
-        validate_rate(rates,currency)
+        validate_rate({"EUR": rate}, "EUR")
 
 
-#NaN currency rate
-def test_validate_rate_nan():
-    
-    rates = {"EUR": float("nan")}
-    currency = "EUR"
+# read_history()
 
-     
-    with pytest.raises(ValueError):
-        validate_rate(rates, currency)
-
-#INF currency rate
-def test_validate_rate_infinity():
-    
-    rates = {"EUR": float("inf")}
-    currency = "EUR"
-
-     
-    with pytest.raises(ValueError):
-        validate_rate(rates, currency)
-
-
-#read_history()
-
-# Read existing history
-def test_read_history_existing_file(tmp_path):
-    
+# Read existing, missing or empty files and handle duplicate dates
+@pytest.mark.parametrize(
+    "contents, expected",
+    [
+        pytest.param(None, {}, id="missing"),
+        pytest.param("", {}, id="empty"),
+        pytest.param(
+            "2026-11-23,4.2500\n2026-11-24,4.2600\n",
+            {"2026-11-23": "4.2500", "2026-11-24": "4.2600"},
+            id="existing",
+        ),
+        pytest.param(
+            "2026-11-23,4.2500\n2026-11-23,4.2600\n",
+            {"2026-11-23": "4.2600"},
+            id="duplicate-date",
+        ),
+    ],
+)
+def test_read_history(tmp_path, contents, expected):
     file = tmp_path / "eur.csv"
+    if contents is not None:
+        file.write_text(contents, encoding="utf-8")
 
-    file.write_text(
-        "2026-11-23,4.2500\n"
-        "2026-11-24,4.2600\n",
-        encoding="utf-8"
-    )
-
-    
-    result = read_history(file)
-
-    
-    assert result == {
-        "2026-11-23": "4.2500",
-        "2026-11-24": "4.2600"
-    }
-
-
-# Missing file
-def test_read_history_missing_file(tmp_path):
-    
-    file = tmp_path / "eur.csv"
-
-    
-    result = read_history(file)
-
-    
-    assert result == {}
-
-
-# Empty file
-def test_read_history_empty_file(tmp_path):
-    
-    file = tmp_path / "eur.csv"
-    file.write_text("", encoding="utf-8")
-
-    
-    result = read_history(file)
-
-    
-    assert result == {}
+    assert read_history(file) == expected
 
 
 # Invalid CSV row
-def test_read_history_invalid_row(tmp_path):
-    
+@pytest.mark.parametrize(
+    "row",
+    ["2026-11-23\n", "2026-11-23,4.2500,extra\n"],
+    ids=["missing-column", "extra-column"],
+)
+def test_read_history_invalid_row(tmp_path, row):
     file = tmp_path / "eur.csv"
-    file.write_text("2026-11-23\n", encoding="utf-8")
+    file.write_text(row, encoding="utf-8")
 
-     
     with pytest.raises(ValueError):
         read_history(file)
-
-
-# Duplicate dates
-def test_read_history_duplicate_dates(tmp_path):
-    
-    file = tmp_path / "eur.csv"
-
-    file.write_text(
-        "2026-11-23,4.2500\n"
-        "2026-11-23,4.2600\n",
-        encoding="utf-8"
-    )
-
-    
-    result = read_history(file)
-
-    
-    assert result == {
-        "2026-11-23": "4.2600"
-    }
 
 
 #prepare_rates()
@@ -184,115 +121,58 @@ def test_prepare_rates_valid_currencies(tmp_path, monkeypatch):
     assert result[tmp_path / "gbp.csv"] == "2026-11-24,4.9000\n"
 
 
-# Preserve previous records
-def test_prepare_rates_preserve_history(tmp_path, monkeypatch):
-    
+# Preserve previous records and update a date without duplicates
+@pytest.mark.parametrize(
+    "history, expected",
+    [
+        pytest.param(
+            "2026-11-23,4.2000\n", "2026-11-23,4.2000\n2026-11-24,4.2500\n",
+            id="preserve-history",
+        ),
+        pytest.param("2026-11-24,4.2500\n", "2026-11-24,4.2500\n", id="duplicate"),
+        pytest.param("2026-11-24,4.2000\n", "2026-11-24,4.2500\n", id="update"),
+    ],
+)
+def test_prepare_rates_history(tmp_path, monkeypatch, history, expected):
     monkeypatch.setattr(pipeline, "DATA_PATH", tmp_path)
-
     file = tmp_path / "eur.csv"
-    file.write_text("2026-11-23,4.2000\n", encoding="utf-8")
+    file.write_text(history, encoding="utf-8")
+    rates = {"EUR": 4.25, "USD": 3.70, "GBP": 4.90}
 
-    rates = {
-        "EUR": 4.25,
-        "USD": 3.70,
-        "GBP": 4.90
-    }
+    result = prepare_rates(rates, "2026-11-24")
 
-    date_time = "2026-11-24"
-
-    
-    result = prepare_rates(rates, date_time)
-
-    
-    assert result[file] == (
-        "2026-11-23,4.2000\n"
-        "2026-11-24,4.2500\n"
-    )
-
-
-# Idempotent preparation
-def test_prepare_rates_no_duplicates(tmp_path, monkeypatch):
-    
-    monkeypatch.setattr(pipeline, "DATA_PATH", tmp_path)
-
-    file = tmp_path / "eur.csv"
-    file.write_text("2026-11-24,4.2500\n", encoding="utf-8")
-
-    rates = {
-        "EUR": 4.25,
-        "USD": 3.70,
-        "GBP": 4.90
-    }
-
-    date_time = "2026-11-24"
-
-    
-    result = prepare_rates(rates, date_time)
-
-    
-    assert result[file] == "2026-11-24,4.2500\n"
+    assert result[file] == expected
+    assert file.read_text(encoding="utf-8") == history
 
 
 # Missing required currency
-def test_prepare_rates_missing_currency(tmp_path, monkeypatch):
-    
+@pytest.mark.parametrize("missing", ["EUR", "USD", "GBP"])
+def test_prepare_rates_missing_currency(tmp_path, monkeypatch, missing):
     monkeypatch.setattr(pipeline, "DATA_PATH", tmp_path)
+    rates = {"EUR": 4.25, "USD": 3.70, "GBP": 4.90}
+    del rates[missing]
 
-    rates = {
-        "EUR": 4.25,
-        "USD": 3.70
-    }
-
-    date_time = "2026-11-24"
-
-     
-    with pytest.raises(ValueError, match="Brak kursu: GBP"):
-        prepare_rates(rates, date_time)
+    with pytest.raises(ValueError, match=f"Brak kursu: {missing}"):
+        prepare_rates(rates, "2026-11-24")
 
     assert list(tmp_path.iterdir()) == []
 
 
-#save_rates()
+# save_rates()
 
-# Save new file
-def test_save_rates_new_file(tmp_path, monkeypatch):
-    
+# Save a new file or update an existing one
+@pytest.mark.parametrize("history", ["", "2026-11-23,4.2000\n"], ids=["new", "update"])
+def test_save_rates(tmp_path, monkeypatch, history):
     monkeypatch.setattr(pipeline, "DATA_PATH", tmp_path)
-
     file = tmp_path / "eur.csv"
+    if history:
+        file.write_text(history, encoding="utf-8")
+    contents = history + "2026-11-24,4.2500\n"
 
-    prepared = {
-        file: "2026-11-24,4.2500\n"
-    }
+    save_rates({file: contents}, "2026-11-24")
 
-    
-    save_rates(prepared, "2026-11-24")
-
-    
     assert file.exists()
-    assert file.read_text(encoding="utf-8") == prepared[file]
-
-
-# Update existing file
-def test_save_rates_update_file(tmp_path, monkeypatch):
-    
-    monkeypatch.setattr(pipeline, "DATA_PATH", tmp_path)
-
-    file = tmp_path / "eur.csv"
-    file.write_text("2026-11-23,4.2000\n", encoding="utf-8")
-
-    prepared = {
-        file: (
-            "2026-11-23,4.2000\n"
-            "2026-11-24,4.2500\n"
-        )
-    }
-
-    
-    save_rates(prepared, "2026-11-24")
-
-    
-    assert file.read_text(encoding="utf-8") == prepared[file]
+    assert file.read_text(encoding="utf-8") == contents
 
 
 # Do not overwrite unchanged file

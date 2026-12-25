@@ -55,28 +55,20 @@ def test_load_rates_sorted(tmp_path):
     ]
 
 
-# Missing file
-def test_load_rates_missing_file(tmp_path):
+# Missing file, empty file or invalid date
+@pytest.mark.parametrize(
+    "contents, message",
+    [
+        pytest.param(None, "Brak pliku", id="missing-file"),
+        pytest.param("", "Brak kursów", id="empty-file"),
+        pytest.param("18.12.2026,4.4470\n", "Niepoprawny wiersz", id="invalid-date"),
+    ],
+)
+def test_load_rates_invalid_file(tmp_path, contents, message):
+    if contents is not None:
+        (tmp_path / "eur.csv").write_text(contents, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="Brak pliku"):
-        load_rates("EUR", tmp_path)
-
-
-# Empty file
-def test_load_rates_empty_file(tmp_path):
-
-    (tmp_path / "eur.csv").write_text("", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="Brak kursów"):
-        load_rates("EUR", tmp_path)
-
-
-# Invalid date
-def test_load_rates_invalid_date(tmp_path):
-
-    (tmp_path / "eur.csv").write_text("18.12.2026,4.4470\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="Niepoprawny wiersz"):
+    with pytest.raises(ValueError, match=message):
         load_rates("EUR", tmp_path)
 
 
@@ -117,46 +109,26 @@ def test_summarize_single_rate():
     assert change_cell(result) == '<td class="num change">–</td>'
 
 
-# Rate increase
-def test_change_cell_up():
-
+# Display a rate increase, decrease or no change
+@pytest.mark.parametrize(
+    "previous, current, direction, expected",
+    [
+        ("4.0000", "4.0400", "up", "▲ +0,0400 (+1,00%)"),
+        ("4.0400", "4.0000", "down", "▼ −0,0400 (−0,99%)"),
+        ("4.0000", "4.0000", "flat", "0,0000 (0,00%)"),
+    ],
+    ids=["increase", "decrease", "unchanged"],
+)
+def test_change_cell(previous, current, direction, expected):
     rows = [
-        ("2026-12-17", Decimal("4.0000")),
-        ("2026-12-18", Decimal("4.0400")),
+        ("2026-12-17", Decimal(previous)),
+        ("2026-12-18", Decimal(current)),
     ]
 
     cell = change_cell(summarize("USD", rows))
 
-    assert 'class="num change up"' in cell
-    assert "▲ +0,0400 (+1,00%)" in cell
-
-
-# Rate decrease
-def test_change_cell_down():
-
-    rows = [
-        ("2026-12-17", Decimal("4.0400")),
-        ("2026-12-18", Decimal("4.0000")),
-    ]
-
-    cell = change_cell(summarize("USD", rows))
-
-    assert 'class="num change down"' in cell
-    assert "▼ −0,0400 (−0,99%)" in cell
-
-
-# No change
-def test_change_cell_flat():
-
-    rows = [
-        ("2026-12-17", Decimal("4.0000")),
-        ("2026-12-18", Decimal("4.0000")),
-    ]
-
-    cell = change_cell(summarize("USD", rows))
-
-    assert 'class="num change flat"' in cell
-    assert "0,0000 (0,00%)" in cell
+    assert f'class="num change {direction}"' in cell
+    assert expected in cell
 
 
 #Formatting

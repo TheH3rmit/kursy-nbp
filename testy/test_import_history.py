@@ -20,14 +20,16 @@ def write_import(path, body, header=HEADER, bom=True):
 
 #parse_rate()
 
-def test_parse_rate_comma():
-
-    assert parse_rate("4,2869", "EUR", "2026-06-26") == "4.2869"
-
-
-def test_parse_rate_pads_to_four_places():
-
-    assert parse_rate("4,25", "EUR", "2026-06-26") == "4.2500"
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        pytest.param("4,2869", "4.2869", id="decimal-comma"),
+        pytest.param("4,25", "4.2500", id="pad-to-four-places"),
+        pytest.param(" 4.25 ", "4.2500", id="decimal-point-with-spaces"),
+    ],
+)
+def test_parse_rate_valid(text, expected):
+    assert parse_rate(text, "EUR", "2026-06-26") == expected
 
 
 @pytest.mark.parametrize("text", ["", "abc", "0", "-4,25", "NaN", "inf"])
@@ -72,16 +74,18 @@ def test_parse_history_file_skips_empty_rows(tmp_path):
     assert list(result["EUR"]) == ["2026-06-26"]
 
 
-# Missing currency column
-def test_parse_history_file_missing_column(tmp_path):
-
+# Missing date or currency column
+@pytest.mark.parametrize("missing", ["Data", "EUR/PLN", "GBP/PLN", "USD/PLN"])
+def test_parse_history_file_missing_column(tmp_path, missing):
+    columns = HEADER.strip().split(";")
+    values = ["2026-06-26", "122/A/NBP/2026", "4,2869", "4,9695", "3,7599"]
+    values.pop(columns.index(missing))
+    columns.remove(missing)
     file = write_import(
-        tmp_path,
-        "2026-06-26;122/A/NBP/2026;4,2869;4,9695\n",
-        header="Data;Nr tabeli NBP;EUR/PLN;GBP/PLN\n",
+        tmp_path, ";".join(values) + "\n", header=";".join(columns) + "\n"
     )
 
-    with pytest.raises(ValueError, match="Brak kolumn: USD/PLN"):
+    with pytest.raises(ValueError, match=f"Brak kolumn: {missing}"):
         parse_history_file(file)
 
 
@@ -193,6 +197,6 @@ def test_main_conflict_writes_nothing(tmp_path, monkeypatch):
 
 
 # Wrong number of arguments
-def test_main_usage():
-
-    assert main([]) == 2
+@pytest.mark.parametrize("args", [[], ["a.csv", "b.csv"]], ids=["no-file", "too-many-files"])
+def test_main_usage(args):
+    assert main(args) == 2
