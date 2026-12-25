@@ -36,43 +36,27 @@ def test_fetch_gold_server_error():
     assert exc_info.value.code == 500
 
 
-def test_validate_gold_price_valid_string():
-    result = gold.validate_gold_price("490.21")
+@pytest.mark.parametrize("price", ["490.21", 490.21], ids=["string", "float"])
+def test_validate_gold_price_valid(price):
+    result = gold.validate_gold_price(price)
 
     assert isinstance(result, Decimal)
     assert result == Decimal("490.21")
 
 
-def test_validate_gold_price_valid_float():
-    result = gold.validate_gold_price(490.21)
-
-    assert isinstance(result, Decimal)
-    assert result == Decimal("490.21")
-
-
-def test_validate_gold_price_zero():
+@pytest.mark.parametrize(
+    "price",
+    [
+        pytest.param("0", id="zero"),
+        pytest.param(-10.21, id="negative"),
+        pytest.param(float("nan"), id="nan"),
+        pytest.param(float("inf"), id="infinity"),
+        pytest.param(float("-inf"), id="negative-infinity"),
+    ],
+)
+def test_validate_gold_price_invalid(price):
     with pytest.raises(ValueError):
-        gold.validate_gold_price("0")
-
-
-def test_validate_gold_price_negative():
-    with pytest.raises(ValueError):
-        gold.validate_gold_price(-10.21)
-
-
-def test_validate_gold_price_nan():
-    with pytest.raises(ValueError):
-        gold.validate_gold_price(float("nan"))
-
-
-def test_validate_gold_price_infinity():
-    with pytest.raises(ValueError):
-        gold.validate_gold_price(float("inf"))
-
-
-def test_validate_gold_price_negative_infinity():
-    with pytest.raises(ValueError):
-        gold.validate_gold_price(float("-inf"))
+        gold.validate_gold_price(price)
 
 
 def test_prepare_gold_new_record(tmp_path, monkeypatch):
@@ -85,60 +69,40 @@ def test_prepare_gold_new_record(tmp_path, monkeypatch):
     assert not gold_file.exists()
 
 
-def test_prepare_gold_update_record(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "history, price, date, expected",
+    [
+        pytest.param(
+            "2026-12-16,489.00\n", "490.25", "2026-12-16",
+            "2026-12-16,490.25\n",
+            id="update",
+        ),
+        pytest.param(
+            "2026-12-14,487.10\n2026-12-15,488.50\n", "490.25", "2026-12-16",
+            "2026-12-14,487.10\n2026-12-15,488.50\n2026-12-16,490.25\n",
+            id="preserve-history",
+        ),
+        pytest.param(
+            "2026-12-16,490.25\n2026-12-14,487.10\n", "488.50", "2026-12-15",
+            "2026-12-14,487.10\n2026-12-15,488.50\n2026-12-16,490.25\n",
+            id="sort",
+        ),
+        pytest.param(
+            "2026-12-15,488.50\n2026-12-16,490.25\n", "490.25", "2026-12-16",
+            "2026-12-15,488.50\n2026-12-16,490.25\n",
+            id="duplicate",
+        ),
+    ],
+)
+def test_prepare_gold_history(tmp_path, monkeypatch, history, price, date, expected):
     monkeypatch.setattr(gold, "DATA_PATH", tmp_path)
     gold_file = tmp_path / "gold.csv"
-
-    original = "2026-12-16,489.00\n"
-    gold_file.write_text(original, encoding="utf-8")
-
-    result = gold.prepare_gold("490.25", "2026-12-16")
-
-    assert result[gold_file] == "2026-12-16,490.25\n"
-    assert gold_file.read_text(encoding="utf-8") == original
-
-
-def test_prepare_gold_keep_history(tmp_path, monkeypatch):
-    monkeypatch.setattr(gold, "DATA_PATH", tmp_path)
-    gold_file = tmp_path / "gold.csv"
-
-    history = "2026-12-14,487.10\n2026-12-15,488.50\n"
     gold_file.write_text(history, encoding="utf-8")
 
-    result = gold.prepare_gold("490.25", "2026-12-16")
+    result = gold.prepare_gold(price, date)
 
-    assert result[gold_file] == history + "2026-12-16,490.25\n"
-
-
-def test_prepare_gold_sort_records(tmp_path, monkeypatch):
-    monkeypatch.setattr(gold, "DATA_PATH", tmp_path)
-    gold_file = tmp_path / "gold.csv"
-
-    gold_file.write_text(
-        "2026-12-16,490.25\n"
-        "2026-12-14,487.10\n",
-        encoding="utf-8",
-    )
-
-    result = gold.prepare_gold("488.50", "2026-12-15")
-
-    assert result[gold_file] == (
-        "2026-12-14,487.10\n"
-        "2026-12-15,488.50\n"
-        "2026-12-16,490.25\n"
-    )
-
-
-def test_prepare_gold_duplicate(tmp_path, monkeypatch):
-    monkeypatch.setattr(gold, "DATA_PATH", tmp_path)
-    gold_file = tmp_path / "gold.csv"
-
-    history = "2026-12-15,488.50\n2026-12-16,490.25\n"
-    gold_file.write_text(history, encoding="utf-8")
-
-    result = gold.prepare_gold("490.25", "2026-12-16")
-
-    assert result[gold_file] == history
+    assert result == {gold_file: expected}
+    assert gold_file.read_text(encoding="utf-8") == history
 
 
 def test_main_success(tmp_path, monkeypatch):

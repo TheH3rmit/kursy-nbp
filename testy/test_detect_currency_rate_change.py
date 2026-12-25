@@ -18,180 +18,114 @@ from urllib.error import HTTPError
 
 from skrypty import detect_currency_rate_change as alerts_module
 
-# Positive change
-def test_calculate_change_positive():
-    previous_rate = Decimal("4.00")
-    current_rate = Decimal("4.08")
+# Positive, negative or zero change
+@pytest.mark.parametrize(
+    "current, expected",
+    [
+        pytest.param("4.08", "2.00", id="increase"),
+        pytest.param("3.92", "-2.00", id="decrease"),
+        pytest.param("4.00", "0", id="unchanged"),
+    ],
+)
+def test_calculate_change(current, expected):
+    assert calculate_change(Decimal("4.00"), Decimal(current)) == Decimal(expected)
 
-    result = calculate_change(previous_rate, current_rate)
 
-    assert result == Decimal("2.00")
-
-# Zero previous rate
-def test_calculate_change_zero():
-
-    previous_rate = Decimal("0")
-    current_rate = Decimal("4.00")
-
+# Reject zero, negative and non-finite rates
+@pytest.mark.parametrize(
+    "previous, current",
+    [
+        pytest.param("0", "4.00", id="zero-previous"),
+        pytest.param("4.00", "0", id="zero-current"),
+        pytest.param("-4.00", "4.00", id="negative-previous"),
+        pytest.param("4.00", "-4.00", id="negative-current"),
+        pytest.param("NaN", "4.00", id="nan-previous"),
+        pytest.param("4.00", "Infinity", id="infinite-current"),
+    ],
+)
+def test_calculate_change_invalid(previous, current):
     with pytest.raises(ValueError):
-        calculate_change(previous_rate, current_rate)
-
-def test_is_alert_positive():
-    assert is_alert(Decimal("2.0")) is True
+        calculate_change(Decimal(previous), Decimal(current))
 
 
-def test_is_alert_negative():
-    assert is_alert(Decimal("-2.0")) is True
+# Trigger an alert only when the absolute change exceeds 1%
+@pytest.mark.parametrize(
+    "change, expected",
+    [
+        ("2.0", True),
+        ("-2.0", True),
+        ("0.5", False),
+        ("-0.5", False),
+        ("1.0", False),
+        ("-1.0", False),
+        ("0", False),
+    ],
+)
+def test_is_alert(change, expected):
+    assert is_alert(Decimal(change)) is expected
 
 
-def test_is_alert_below_threshold():
-    assert is_alert(Decimal("0.5")) is False
-
-
-def test_is_alert_exact_threshold():
-    assert is_alert(Decimal("1.0")) is False
-
-
-def test_is_alert_negative_threshold():
-    assert is_alert(Decimal("-1.0")) is False
-
-
-def test_is_alert_zero():
-    assert is_alert(Decimal("0")) is False
-
-# Alert detected
-def test_detect_change_alert(tmp_path, monkeypatch):
-    
+# Detect an alert from the two latest rates, even in unsorted history
+@pytest.mark.parametrize(
+    "history, expected",
+    [
+        pytest.param("2026-12-03,4.0000\n2026-12-04,4.0800\n", "2.0", id="increase"),
+        pytest.param("2026-12-03,4.0000\n2026-12-04,3.9200\n", "-2.0", id="decrease"),
+        pytest.param(
+            "2026-12-04,4.0800\n2026-12-02,4.0100\n2026-12-03,4.0000\n",
+            "2.0",
+            id="unsorted",
+        ),
+    ],
+)
+def test_detect_change_alert(tmp_path, monkeypatch, history, expected):
     monkeypatch.setattr(alerts_module, "DATA_PATH", tmp_path)
+    (tmp_path / "eur.csv").write_text(history, encoding="utf-8")
 
-    file = tmp_path / "eur.csv"
-
-    file.write_text(
-        "2026-12-03,4.0000\n"
-        "2026-12-04,4.0800\n",
-        encoding="utf-8"
-    )
-
-    
     result = detect_change("EUR")
 
-    
     assert result is not None
     assert result["currency"] == "EUR"
     assert result["date"] == "2026-12-04"
-    assert result["change"] == Decimal("2.0")
-
-
-# Change below threshold
-def test_detect_change_no_alert(tmp_path, monkeypatch):
-    
-    monkeypatch.setattr(alerts_module, "DATA_PATH", tmp_path)
-
-    file = tmp_path / "eur.csv"
-
-    file.write_text(
-        "2026-12-03,4.0000\n"
-        "2026-12-04,4.0200\n",
-        encoding="utf-8"
-    )
-
-    
-    result = detect_change("EUR")
-
-    
-    assert result is None
-
-
-# Missing CSV file
-def test_detect_change_missing_file(tmp_path, monkeypatch):
-    
-    monkeypatch.setattr(alerts_module, "DATA_PATH", tmp_path)
-
-    
-    result = detect_change("EUR")
-
-    
-    assert result is None
-
-
-# Insufficient historical data
-def test_detect_change_single_record(tmp_path, monkeypatch):
-    
-    monkeypatch.setattr(alerts_module, "DATA_PATH", tmp_path)
-
-    file = tmp_path / "eur.csv"
-    file.write_text("2026-12-04,4.0000\n", encoding="utf-8")
-
-    
-    result = detect_change("EUR")
-
-    
-    assert result is None
-
-
-# Unsorted historical data
-def test_detect_change_unsorted_history(tmp_path, monkeypatch):
-    
-    monkeypatch.setattr(alerts_module, "DATA_PATH", tmp_path)
-
-    file = tmp_path / "eur.csv"
-
-    file.write_text(
-        "2026-12-04,4.0800\n"
-        "2026-12-02,4.0100\n"
-        "2026-12-03,4.0000\n",
-        encoding="utf-8"
-    )
-
-    
-    result = detect_change("EUR")
-
-    
-    assert result["date"] == "2026-12-04"
     assert result["previous_date"] == "2026-12-03"
-    assert result["change"] == Decimal("2.0")
+    assert result["change"] == Decimal(expected)
 
 
-# Multiple alerts detected
-def test_detect_alerts_multiple(monkeypatch):
-    
-    eur_alert = {"currency": "EUR"}
-    gbp_alert = {"currency": "GBP"}
+# No alert for missing or insufficient data or a change below the threshold
+@pytest.mark.parametrize(
+    "history",
+    [
+        pytest.param(None, id="missing-file"),
+        pytest.param("", id="empty-file"),
+        pytest.param("2026-12-04,4.0000\n", id="single-record"),
+        pytest.param("2026-12-03,4.0000\n2026-12-04,4.0200\n", id="below-threshold"),
+    ],
+)
+def test_detect_change_no_alert(tmp_path, monkeypatch, history):
+    monkeypatch.setattr(alerts_module, "DATA_PATH", tmp_path)
+    if history is not None:
+        (tmp_path / "eur.csv").write_text(history, encoding="utf-8")
 
-    mock_detect = Mock(
-        side_effect=[eur_alert, None, gbp_alert]
-    )
-
-    monkeypatch.setattr(
-        alerts_module,
-        "detect_change",
-        mock_detect
-    )
-
-    
-    result = detect_alerts()
-
-    
-    assert result == [eur_alert, gbp_alert]
-    assert mock_detect.call_count == 3
+    assert detect_change("EUR") is None
 
 
-# No alerts detected
-def test_detect_alerts_empty(monkeypatch):
-    
-    mock_detect = Mock(return_value=None)
+# Collect multiple alerts or return an empty list
+@pytest.mark.parametrize(
+    "results, expected",
+    [
+        pytest.param(
+            [{"currency": "EUR"}, None, {"currency": "GBP"}],
+            [{"currency": "EUR"}, {"currency": "GBP"}],
+            id="multiple",
+        ),
+        pytest.param([None, None, None], [], id="empty"),
+    ],
+)
+def test_detect_alerts(monkeypatch, results, expected):
+    mock_detect = Mock(side_effect=results)
+    monkeypatch.setattr(alerts_module, "detect_change", mock_detect)
 
-    monkeypatch.setattr(
-        alerts_module,
-        "detect_change",
-        mock_detect
-    )
-
-    
-    result = detect_alerts()
-
-    
-    assert result == []
+    assert detect_alerts() == expected
     assert mock_detect.call_count == 3
 
 @pytest.fixture
@@ -229,145 +163,47 @@ def test_build_issue_body(sample_alert):
     assert "+2.00%" in result
 
 
-def test_issue_exists_found(monkeypatch, sample_alert):
-    
-    monkeypatch.setenv(
-        "GITHUB_REPOSITORY",
-        "TheH3rmit/kursy-nbp"
-    )
+# Check both open and closed issues
+@pytest.mark.parametrize("state", ["open", "closed"])
+def test_issue_exists_matching_title(monkeypatch, sample_alert, state):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "TheH3rmit/kursy-nbp")
+    issue = {"title": build_issue_title(sample_alert), "state": state}
+    mock_request = Mock(return_value=[issue])
+    monkeypatch.setattr(alerts_module, "github_request", mock_request)
 
-    mock_request = Mock(return_value=[
-        {
-            "title": build_issue_title(sample_alert),
-            "state": "open"
-        }
-    ])
-
-    monkeypatch.setattr(
-        alerts_module,
-        "github_request",
-        mock_request
-    )
-
-    
-    result = issue_exists(sample_alert)
-
-    
-    assert result is True
-
-def test_issue_exists_not_found(monkeypatch, sample_alert):
-    
-    monkeypatch.setenv(
-        "GITHUB_REPOSITORY",
-        "TheH3rmit/kursy-nbp"
-    )
-
-    mock_request = Mock(return_value=[])
-
-    monkeypatch.setattr(
-        alerts_module,
-        "github_request",
-        mock_request
-    )
-
-    
-    result = issue_exists(sample_alert)
-
-    
-    assert result is False
-
-
-def test_issue_exists_closed(monkeypatch, sample_alert):
-    
-    monkeypatch.setenv(
-        "GITHUB_REPOSITORY",
-        "TheH3rmit/kursy-nbp"
-    )
-
-    mock_request = Mock(return_value=[
-        {
-            "title": build_issue_title(sample_alert),
-            "state": "closed"
-        }
-    ])
-
-    monkeypatch.setattr(
-        alerts_module,
-        "github_request",
-        mock_request
-    )
-
-    
-    result = issue_exists(sample_alert)
-
-    
-    assert result is True
-
+    assert issue_exists(sample_alert) is True
     mock_request.assert_called_once_with(
         "GET",
-        "/repos/TheH3rmit/kursy-nbp/issues"
-        "?state=all&per_page=100&page=1"
+        "/repos/TheH3rmit/kursy-nbp/issues?state=all&per_page=100&page=1",
     )
 
 
+# Search all pages and ignore pull requests
+@pytest.mark.parametrize(
+    "pages, expected",
+    [
+        pytest.param([[]], False, id="not-found"),
+        pytest.param(
+            [[{"title": "Unrelated issue"}], [{"title": "Currency Alert: EUR (2026-12-04)"}]],
+            True,
+            id="second-page",
+        ),
+        pytest.param(
+            [[{"title": "Currency Alert: EUR (2026-12-04)", "pull_request": {}}], []],
+            False,
+            id="ignore-pull-request",
+        ),
+    ],
+)
+def test_issue_exists_pagination(monkeypatch, sample_alert, pages, expected):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "TheH3rmit/kursy-nbp")
+    mock_request = Mock(side_effect=pages)
+    monkeypatch.setattr(alerts_module, "github_request", mock_request)
 
-def test_issue_exists_pagination(monkeypatch, sample_alert):
-    
-    monkeypatch.setenv(
-        "GITHUB_REPOSITORY",
-        "TheH3rmit/kursy-nbp"
-    )
-
-    mock_request = Mock(side_effect=[
-        [{"title": "Unrelated issue"}],
-        [{"title": build_issue_title(sample_alert)}]
-    ])
-
-    monkeypatch.setattr(
-        alerts_module,
-        "github_request",
-        mock_request
-    )
-
-    
-    result = issue_exists(sample_alert)
-
-    
-    assert result is True
-    assert mock_request.call_count == 2
-
-    assert mock_request.call_args_list[0].args[1].endswith("page=1")
-    assert mock_request.call_args_list[1].args[1].endswith("page=2")
-
-def test_issue_exists_ignore_pull_requests(monkeypatch, sample_alert):
-    
-    monkeypatch.setenv(
-        "GITHUB_REPOSITORY",
-        "TheH3rmit/kursy-nbp"
-    )
-
-    mock_request = Mock(side_effect=[
-        [
-            {
-                "title": build_issue_title(sample_alert),
-                "pull_request": {}
-            }
-        ],
-        []
-    ])
-
-    monkeypatch.setattr(
-        alerts_module,
-        "github_request",
-        mock_request
-    )
-
-    
-    result = issue_exists(sample_alert)
-
-    
-    assert result is False
-    assert mock_request.call_count == 2
+    assert issue_exists(sample_alert) is expected
+    assert mock_request.call_count == len(pages)
+    for page, request in enumerate(mock_request.call_args_list, start=1):
+        assert request.args[1].endswith(f"page={page}")
 
 
 
